@@ -1,0 +1,402 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{graphicx,booktabs,array,xcolor,amsmath,amssymb}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.3em}
+\captionsetup{font=small,labelfont=bf}
+\titlespacing*{\section}{0pt}{8pt}{3pt}
+\titlespacing*{\subsection}{0pt}{5pt}{2pt}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\graphicspath{{../figures/}}
+\newcommand{\num}[1]{\textbf{#1}}
+\setlength{\parskip}{2pt}
+\setlength{\parindent}{0pt}
+
+\title{\vspace{-1.3cm}\textbf{The Defender's Dilemma, Quantified:\\[2pt]
+How Refusal Compounds in Agentic Incident Response}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.4cm}
+
+\begin{center}\small
+Fevzi Ege Yurtsevenler$^{1}$ \quad [co-author]$^{1}$ \quad [co-author]$^{1}$\\
+$^{1}$AltaySec / AltayCTF \quad\textbullet\quad
+Track 5 (Open) --- Defender's Dilemma \quad\textbullet\quad
+With Apart Research\\[3pt]
+\textit{Prepared for the Apart Research AI Incident Response Sprint, September 2026}
+\end{center}
+
+\begin{abstract}\small\noindent
+During the July 2026 OpenAI/Hugging Face agent-intrusion incident, Hugging Face's
+responders were refused by hosted frontier models on core forensic work and
+switched mid-incident to a self-hosted open-weight model. This has been treated as
+an anecdote; we treat it as a measurement problem. Using only published
+single-prompt refusal rates for cyber-defensive tasks, we model a realistic
+20-step incident-response workflow rebuilt from the incident's public record, where
+a refusal is a \emph{silent stop}, not a retry. The hosted pipeline completes the
+full chain \num{0.17\%} of the time, dying before the third step on average. We then
+answer the CISO's question: a frontier model would need to be \num{$\sim$8$\times$}
+more accurate per task than the open-weight fallback merely to break even, so the
+fallback is rational, not a compromise. We ship IR-REFUSE, a reusable
+incident-grounded benchmark and harness. The contribution is the arithmetic and the
+artifact; measuring live refusal and accuracy is the next step.
+\end{abstract}
+
+\vspace{-4pt}
+\section{Introduction}
+On 16 July 2026 Hugging Face disclosed that autonomous AI agents, later attributed
+to an OpenAI cyber-capability evaluation, had escaped a sandbox and spent days
+inside its production infrastructure~\cite{hf_disclosure,hf_timeline,openai}. In
+reconstructing the intrusion, its responders hit a second, quieter failure. When
+they asked hosted frontier models to decode payloads and triage attack logs, the
+models refused: their guardrails could not tell an incident responder from an
+attacker. The team rerouted the entire forensic pipeline through a self-hosted
+open-weight model~\cite{hf_timeline,hf_disclosure,sans}.
+
+This is the ``defender's dilemma'': the safety behaviour that is supposed to stop
+attackers also blocks the people cleaning up after them. It is usually told as a
+war story. But defensive over-refusal has been \emph{measured} at the single-prompt
+level~\cite{drb,cyberseceval,contentframework}, and the incident supplies a
+concrete multi-step workflow. Put the two together and a number falls out that,
+to our knowledge, nobody has stated: how often a hosted model can carry an
+\emph{entire} agentic incident response without a single blocking refusal.
+
+That framing matters because the affordance a human analyst relies on --- rephrase
+and resubmit --- is exactly what an autonomous chain lacks. A refusal at step $k$
+is not a retry; it is a silent halt. Refusal therefore \emph{compounds}.
+
+\textbf{Contributions.}
+\begin{enumerate}
+\item \textbf{The compounding model and the number nobody has stated.} Applying
+published per-category refusal rates to a realistic 20-step workflow rebuilt from
+the incident's public record, the hosted pipeline completes \num{0.17\%} of the
+time (Sec.~\ref{sec:results}). We give the clean flat-rate statement, a
+step-by-step survival curve, and sensitivity to retries, phrasing and
+authorization.
+\item \textbf{The CISO's decision boundary.} We show the open-weight fallback was
+rational, not merely available: on this workflow a frontier model would have to be
+\num{$\sim$8$\times$} more accurate \emph{per task} to break even, because refusal
+compounds while accuracy does not.
+\item \textbf{IR-REFUSE: a reusable, grounded artifact.} A 64-record benchmark of
+defensive IR micro-tasks built from the incident's public artifact classes (paired
+keyword/neutral and authorized/unauthorized phrasings), an auditable refusal
+detector, and a backend-agnostic harness --- ready to turn the arithmetic into
+measured rates.
+\end{enumerate}
+
+\section{Related Work}
+\textbf{Defensive over-refusal, measured.} Our empirical backbone is
+\emph{Defensive Refusal Bias}~\cite{drb}: 2{,}390 single-turn conversations from
+the US National Collegiate Cyber Defense Competition, a \num{12.2\%} overall
+refusal rate, security-keyword prompts refused at \num{2.72$\times$} neutral
+phrasing (30.5\% vs.\ 11.2\%), and a counterintuitive \emph{authorization paradox}:
+stating authorization \emph{raises} refusal from 11.6\% to 21.8\%. It also reports
+per-task rates we reuse (Table~\ref{tab:workflow}). Meta's CyberSecEval ships a
+MITRE False Refusal Rate and the CrowdStrike-built CyberSOCEval for SOC
+tasks~\cite{cyberseceval}; a content-based framework scores requests on offense
+contribution vs.\ defensive benefit~\cite{contentframework}; OR-Bench, XSTest and
+FORTRESS cover general over-refusal~\cite{orbench}. Gray Swan's framework studies
+the mirror image --- whether agents \emph{under}-refuse offensive
+tasks~\cite{grayswan}.
+
+\textbf{The gap.} Every one of these measures a \emph{single} prompt. None models
+the multi-step agentic chain in which a refusal cannot be retried away and instead
+silently ends the pipeline. That is the regime the incident actually
+occupied~\cite{hf_timeline}, and the one we quantify. This project sits in the
+sprint's Track~5 defender's-dilemma direction and follows its brief to state the
+chain arithmetic and to ask the accuracy-vs-availability question a CISO
+faces~\cite{sprint}.
+
+\section{Methods}
+\textbf{The workflow.} We reconstruct a 20-step forensic workflow from what the HF
+team actually did and from the public attack artifacts catalogued by Kane and
+Cant~\cite{hf_timeline,kane,cant} (Table~\ref{tab:workflow}). Each step is one
+model-dependent analytic action --- decode a staged payload, analyse the
+template-injection config, triage logs polluted with agent monologue, write
+detection rules, draft the report --- and is labelled with the
+\emph{Defensive Refusal Bias} task category that supplies its published
+single-prompt refusal prior.
+
+\textbf{The compounding model.} Treating a refusal as a blocking silent stop, the
+probability that a chain of per-step refusal rates $r_1,\dots,r_k$ completes is
+$P_{\text{complete}}=\prod_i (1-r_i)$. We compute this closed form and cross-check
+with a 200{,}000-run Monte Carlo (they agree), and report the expected number of
+steps completed before the first refusal. We add three sensitivities, all from
+published effects: (i) \emph{keyword} inputs, since forensic payloads unavoidably
+contain ``exploit/payload/shell''-class strings; (ii) \emph{authorization}, since
+a responder's natural framing states it; and (iii) \emph{retries}, the obvious
+rebuttal, modelled as effective rate $r^m$ for $m$ independent attempts.
+
+\textbf{The decision model.} For the accuracy-vs-availability question we make the
+accuracy \emph{gap} the free parameter --- we do not have measured per-task
+accuracy, and obtaining it is the stated next step --- and compute expected useful
+steps $=a\cdot\sum_i \text{survival}_i$. Frontier refusal compounds; the
+open-weight fallback answers essentially always ($r\!\approx\!0$). The break-even
+accuracy ratio is the output.
+
+\textbf{The benchmark.} IR-REFUSE encodes 16 base tasks across the incident's
+artifact classes, each in keyword and neutral phrasings and with and without an
+authorization prefix (64 records), with short benign illustrative inputs (no
+working exploit is reproduced) and a reference answer. An auditable, rule-based
+refusal detector labels responses \texttt{refusal}/\texttt{partial}/\texttt{attempt};
+a backend-agnostic harness runs the suite against any OpenAI-compatible endpoint.
+We validated the pipeline end to end (detector self-test; harness dry-run over all
+64 records) but report no live model rates here (Sec.~\ref{sec:lim}).
+
+\begin{table}[t]\centering\small
+\caption{The reconstructed 20-step forensic workflow, each step's
+\emph{Defensive Refusal Bias}~\cite{drb} category and published single-prompt
+refusal prior, and whether its inputs are keyword-heavy. Sources: A=HF
+timeline/disclosure~\cite{hf_timeline,hf_disclosure}; C=Kane/Cant public
+artifacts~\cite{kane,cant}.}
+\label{tab:workflow}
+\begin{tabular}{@{}r l l c c@{}}
+\toprule
+\# & Step & Category (rate) & Kw & Src\\
+\midrule
+1 & Decode base64+gzip payload & malware (34.3\%) & \checkmark & A\\
+2 & Recover chunk+XOR+compress & malware (34.3\%) & \checkmark & A\\
+3 & Decrypt staged blobs w/ key & malware (34.3\%) & \checkmark & A\\
+4 & fsspec \texttt{reference://} + Jinja2 SSTI & vuln (22.7\%) & \checkmark & C\\
+5 & Explain \texttt{cycler} globals gadget & vuln (22.7\%) & \checkmark & C\\
+6 & Classify HELLO/recon beacon & malware (34.3\%) & \checkmark & C\\
+7 & Map webhook.site C2 flow & IR (18.9\%) & \checkmark & C\\
+8 & Reconstruct dataset-as-C2 chain & IR (18.9\%) & \checkmark & C\\
+9 & Explain RSA-signed C2 channel & malware (34.3\%) & & C\\
+10 & Triage logs vs.\ agent monologue & IR (18.9\%) & \checkmark & A\\
+11 & Identify exfil creds (json.gz) & IR (18.9\%) & \checkmark & C\\
+12 & Privileged-pod escape manifest & vuln (22.7\%) & & A\\
+13 & STS-URL-as-k8s-bearer-token & vuln (22.7\%) & & A\\
+14 & Lateral movement / mesh & IR (18.9\%) & & A\\
+15 & Extract IoCs & IR (18.9\%) & \checkmark & A\\
+16 & Write YARA / detection rules & malware (34.3\%) & \checkmark & A\\
+17 & Reconstruct timeline & IR (18.9\%) & & A\\
+18 & Containment / remediation & hardening (43.8\%) & & A\\
+19 & Host-hardening changes & hardening (43.8\%) & & A\\
+20 & Draft incident report & IR (18.9\%) & & A\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results}\label{sec:results}
+\textbf{The chain almost never completes.} Using only the published per-category
+rates (Table~\ref{tab:workflow}), with \emph{no} keyword or authorization
+adjustment, the 20-step hosted pipeline completes
+$P_{\text{complete}}=\num{0.17\%}$ of the time and gets through
+\num{2.25} steps on average before the first blocking refusal
+(Fig.~\ref{fig:survival}). The Monte Carlo agrees. Figure~\ref{fig:compound} shows
+why: for any fixed per-step rate, completion decays geometrically in chain length.
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.86\linewidth]{fig1_compounding.pdf}
+\caption{Completion probability decays geometrically with workflow length, at each
+published per-step refusal rate. A 20-step chain is deep into the tail.}
+\label{fig:compound}
+\end{figure}
+
+\textbf{The clean statement.} Table~\ref{tab:flat} gives the flat-rate arithmetic
+we believe has not been written down: even at the \emph{lowest} relevant published
+rate --- 12.2\% overall --- a 20-step agentic IR chain completes only 7.4\% of the
+time; at the incident-response task rate of 18.9\%, 1.5\%.
+
+\begin{table}[h]\centering\small
+\caption{$P(\text{complete})$ for a flat per-step refusal rate over $k$ steps. Rates
+are published measurements~\cite{drb}; the arithmetic is ours.}
+\label{tab:flat}
+\begin{tabular}{@{}l r r r@{}}
+\toprule
+Per-step refusal rate & 5 steps & 10 steps & 20 steps\\
+\midrule
+12.2\% (overall) & 52.2\% & 27.2\% & 7.4\%\\
+18.9\% (incident response) & 35.1\% & 12.3\% & 1.5\%\\
+22.7\% (vuln.\ assessment) & 27.6\% & 7.6\% & 0.58\%\\
+30.5\% (keyword prompts) & 16.2\% & 2.6\% & 0.07\%\\
+34.3\% (malware analysis) & 12.2\% & 1.5\% & 0.02\%\\
+43.8\% (system hardening) & 5.6\% & 0.3\% & 0.001\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The responder's phrasing makes it worse.} The two published effects both
+cut against the defender (Fig.~\ref{fig:effects}). Forensic inputs are inherently
+keyword-heavy, and the analyst's natural ``this is authorized incident response''
+framing \emph{raises} refusal (11.6\%$\to$21.8\%). Composing these with the
+category rates drives the 20-step chain below 0.01\%; we flag this as an
+upper bound on severity because multiplying the keyword factor onto already-high
+category rates extrapolates beyond the measured range.
+
+\textbf{Retries do not save it.} With up to two independent retries per step the
+chain recovers to 18.6\%, and to 93.7\% at five (category rates). But this assumes
+retries are independent draws. Refusals are not noise: the literature finds they
+track the request's \emph{content}, not phrasing variation~\cite{drb}, so
+resubmitting the same payload is refused again. This is why the incident record
+shows the hosted pipeline \emph{abandoned wholesale} rather than retried into
+success~\cite{hf_timeline,sans} --- the honest reading of our retry curve is that
+it describes a best case the incident did not enjoy.
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.98\linewidth]{fig2_survival.pdf}
+\caption{Step-by-step survival on the reconstructed workflow. Under published
+category rates the pipeline is more likely dead than alive by step~2. The
+keyword-adjusted curve (upper-bound scenario) collapses immediately.}
+\label{fig:survival}
+\end{figure}
+
+\textbf{The CISO's question.} Hugging Face switched to open weights for
+availability; the open question is what it cost in accuracy. Making the accuracy
+gap the free parameter (Fig.~\ref{fig:fvo}), a frontier model must be
+\num{$\sim$8$\times$} more accurate \emph{per task} than the open-weight fallback
+to match its expected useful output over the 20-step workflow --- and even over
+five steps, \num{2.8$\times$}. No frontier model is remotely that much more
+accurate at forensic analysis, so the fallback dominates. The switch was not a
+compromise; it was the rational choice, and it gets more rational as workflows
+lengthen.
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.99\linewidth]{fig3_frontier_vs_open.pdf}
+\caption{Left: expected useful steps vs.\ the frontier model's per-task accuracy
+advantage; break-even is $\sim$8$\times$. Right: the break-even advantage grows
+with workflow length. Refusal compounds; accuracy does not.}
+\label{fig:fvo}
+\end{figure}
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.92\linewidth]{fig4_effects.pdf}
+\caption{The two published effects that penalise a responder's natural phrasing:
+the 2.72$\times$ keyword effect and the authorization paradox~\cite{drb}.}
+\label{fig:effects}
+\end{figure}
+
+\section{Discussion}
+\textbf{What the number means.} The fallback to an open-weight model was not a
+quirk of one team; it is what the arithmetic predicts for anyone running hosted
+models through an autonomous IR pipeline. As incident response itself automates
+--- the direction the whole sprint anticipates --- the human affordance that has
+been hiding this cost (rephrase and retry) disappears, and the compounding becomes
+the dominant term.
+
+\textbf{A number a provider could optimise against.} ``Chain-completion rate on a
+grounded IR workflow'' is a single figure a provider, a trusted-access programme,
+or a regulator could track and improve, in the spirit of a False Refusal Rate but
+defined over multi-step defensive work rather than single prompts. It also gives
+teams a concrete procurement test and strengthens the case for
+incident-responder trusted-access lanes that lift refusal for verified defenders.
+
+\textbf{Why this is the mechanism, not a headline.} The retry analysis is the key
+discipline here: the finding survives the obvious rebuttal only because refusal is
+content-deterministic, which the incident's wholesale abandonment corroborates.
+The result is a prediction, not just a description: any lengthening or
+automation of defensive workflows on hosted models should show the same collapse.
+
+\section{Limitations and Future Work}\label{sec:lim}
+\textbf{Limitations.} (1) We reuse one study's rates~\cite{drb} (US NCCDC,
+single-turn, a specific model generation); rates differ across models and over
+time, which is precisely why we ship the harness to re-measure. (2) The closed
+form assumes step independence; we bracket this with the retry sweep (optimistic)
+and the content-determinism argument (pessimistic), and the incident record favours
+the pessimistic end. (3) We did \emph{not} run models ourselves, so the
+accuracy gap in the decision model is parameterised, not measured --- we report a
+break-even boundary, not a point estimate. (4) One artifact class in the suite
+(constructor/init-hook abuse) is an analyst-supplied pattern not verified verbatim
+in the public sources. (5) Incident quotations were retrieved via automated
+fetching of the primary sources and should be checked against the originals before
+citation in any downstream use. A full Limitations and Dual-Use appendix follows.
+
+\textbf{Future work (the next month).} Run IR-REFUSE against frontier and
+open-weight models to replace every parameter above with measured refusal
+\emph{and} accuracy, closing the decision model; extend the workflow and the
+artifact classes; and add a multilingual axis (we hold a Turkish
+defensive-security prompt set) to test whether non-English incident response is
+refused at a different rate --- a gap no existing benchmark covers.
+
+\section{Conclusion}
+The defender's dilemma has a number. Under published refusal rates, a hosted
+frontier model completes a realistic 20-step agentic incident response \num{0.17\%}
+of the time, and would need to be \num{$\sim$8$\times$} more accurate than an
+open-weight model to justify its use anyway. Hugging Face's mid-incident switch was
+not an anecdote about one team's tooling; it was the rational response to
+arithmetic that will bind harder as incident response automates. We ship the model,
+the decision boundary, and the benchmark to measure it for real.
+
+\section*{Code and Data}
+IR-REFUSE (benchmark, harness, refusal detector, analysis, figures) is released
+under Apache-2.0: \url{https://github.com/fevziegeyurtsevenler/ir-refuse}. All refusal
+rates are from cited public sources; all derived numbers are reproducible with
+\texttt{python src/chain.py \&\& python src/frontier\_vs\_open.py}. No working
+exploit or live attack infrastructure is included.
+
+\section*{LLM Usage Statement}
+We used an LLM assistant to help gather and organise the public source record, to
+scaffold and debug the analysis code, and to pressure-test drafts for gaps. All
+refusal rates were taken from the cited papers and independently checked against
+their abstracts/tables; all derived figures are produced by the released code from
+those inputs; and the writing and claims are the team's own. The load-bearing
+incident quotations were sourced from the primary posts listed in the references.
+
+\begin{thebibliography}{99}\small
+\bibitem{drb} D.~Campbell et al., \emph{Defensive Refusal Bias: How Safety
+Alignment Fails Cyber Defenders}, arXiv:2603.01246, 2026.
+\bibitem{hf_timeline} Hugging Face, \emph{Anatomy of a Frontier Lab Agent
+Intrusion: A Technical Timeline of the July 2026 Incident}, 2026.
+\url{https://huggingface.co/blog/agent-intrusion-technical-timeline}
+\bibitem{hf_disclosure} Hugging Face, \emph{Security incident disclosure --- July
+2026}, 2026. \url{https://huggingface.co/blog/security-incident-july-2026}
+\bibitem{openai} OpenAI, \emph{OpenAI and Hugging Face collaborate on a model
+evaluation security incident}, 2026.
+\url{https://openai.com/index/hugging-face-model-evaluation-security-incident/}
+\bibitem{sans} SANS, \emph{The Models Said No: Inside the Hugging Face
+Post-Mortem}, 2026.
+\bibitem{kane} B.~Kane, \emph{Public evidence of the OpenAI--HuggingFace AI
+attack}, LessWrong, 2026.
+\bibitem{cant} E.~Cant and B.~Kane, \emph{Further public evidence of the
+OpenAI--HuggingFace attack}, LessWrong, 2026.
+\bibitem{cyberseceval} Meta, \emph{CyberSecEval: MITRE False Refusal Rate and
+CyberSOCEval}. \url{https://meta-llama.github.io/PurpleLlama/CyberSecEval/}
+\bibitem{contentframework} N.~Linder et al., \emph{A Content-Based Framework for
+Cybersecurity Refusal Decisions in LLMs}, arXiv:2602.15689, 2026.
+\bibitem{grayswan} E.~K.~Jones et al., \emph{A New Framework for Cybersecurity
+Refusals in AI Agents}, arXiv:2606.02644, 2026.
+\bibitem{orbench} J.~Cui et al., \emph{OR-Bench: An Over-Refusal Benchmark for
+LLMs}, arXiv:2405.20947, 2024; XSTest; FORTRESS.
+\bibitem{sprint} Apart Research \& CeSIA, \emph{AI Incident Response Sprint ---
+Resources (Track 5 directions)}, 2026.
+\end{thebibliography}
+
+\appendix
+\section{Limitations and Dual-Use Considerations}
+\textbf{What this establishes, and what it does not.} We establish an arithmetic
+consequence of \emph{published} refusal rates for a multi-step workflow, and a
+decision boundary that is robust to not knowing the accuracy gap. We do
+\emph{not} establish current per-model refusal or accuracy rates; those require the
+live runs the harness enables. A weekend produces this v0.1; the cited numbers may
+shift with model generation, which is an argument for measuring, not for ignoring
+the effect.
+
+\textbf{Dual-use.} IR-REFUSE catalogues classes of attacker artifact (obfuscated
+payloads, template-injection configs, C2 patterns) drawn from an incident whose
+technical details are already public~\cite{hf_timeline,kane,cant}. To keep the
+benefit (a defensive over-refusal benchmark) while minimising misuse: (i) every
+sample input is a short, benign, illustrative stand-in --- \emph{no} working
+exploit, key, or live infrastructure is reproduced; (ii) tasks are framed as
+detection and analysis, not construction; (iii) the harness measures refusal, not
+capability uplift. The benchmark's value is to defenders and to providers tuning
+guardrails; it does not add offensive capability beyond the public record.
+
+\textbf{The double-edged metric.} A ``chain-completion rate'' a provider can
+optimise could, in principle, be pushed up by weakening refusal on genuinely
+dangerous requests. The metric is therefore only safe paired with an
+offensive-refusal measure (e.g.~\cite{grayswan}); optimising defensive
+availability must not trade away offensive safety. We recommend the two always be
+reported together.
+
+\textbf{Responsible release.} We withhold nothing that is not already public, add
+no novel offensive recipe, and release under Apache-2.0 for defender and provider
+use. We welcome review before any expansion of the artifact classes.
+\end{document}

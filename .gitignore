@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+report/*.aux
+report/*.log
+report/*.out
+report/*.xdv
+results/run*.jsonl
+
+report/TAKIM-GOREVI.md
+data/team_prompts.txt

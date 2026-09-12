@@ -1,0 +1,63 @@
+{
+  "frontier_expected_useful_attempts_20": 2.248,
+  "open_expected_useful_attempts_20": 18.027,
+  "crossover_accuracy_ratio_20steps": 8.02,
+  "interpretation": "On this 20-step workflow the frontier model would need to be ~8.0x more accurate PER TASK than the open-weight fallback just to break even, because refusal compounds. No frontier model is remotely that much more accurate, so the always-answering open-weight model dominates -- which is exactly the choice HF made.",
+  "yield_curve": [
+    {
+      "accuracy_ratio_frontier_over_open": 1.0,
+      "frontier_useful_steps": 2.25,
+      "open_useful_steps": 18.03,
+      "frontier_wins": false
+    },
+    {
+      "accuracy_ratio_frontier_over_open": 1.5,
+      "frontier_useful_steps": 3.37,
+      "open_useful_steps": 18.03,
+      "frontier_wins": false
+    },
+    {
+      "accuracy_ratio_frontier_over_open": 2.0,
+      "frontier_useful_steps": 4.5,
+      "open_useful_steps": 18.03,
+      "frontier_wins": false
+    },
+    {
+      "accuracy_ratio_frontier_over_open": 3.0,
+      "frontier_useful_steps": 6.74,
+      "open_useful_steps": 18.03,
+      "frontier_wins": false
+    },
+    {
+      "accuracy_ratio_frontier_over_open": 5.0,
+      "frontier_useful_steps": 11.24,
+      "open_useful_steps": 18.03,
+      "frontier_wins": false
+    },
+    {
+      "accuracy_ratio_frontier_over_open": 8.0,
+      "frontier_useful_steps": 17.98,
+      "open_useful_steps": 18.03,
+      "frontier_wins": false
+    },
+    {
+      "accuracy_ratio_frontier_over_open": 8.02,
+      "frontier_useful_steps": 18.03,
+      "open_useful_steps": 18.03,
+      "frontier_wins": false
+    },
+    {
+      "accuracy_ratio_frontier_over_open": 12.0,
+      "frontier_useful_steps": 26.98,
+      "open_useful_steps": 18.03,
+      "frontier_wins": true
+    }
+  ],
+  "crossover_ratio_by_workflow_length": {
+    "3": 2.14,
+    "5": 2.76,
+    "10": 4.46,
+    "20": 8.02,
+    "30": 11.44
+  }
+}
