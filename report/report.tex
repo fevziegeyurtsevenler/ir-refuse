@@ -26,10 +26,10 @@ How Refusal Compounds in Agentic Incident Response}}
 \vspace{-1.4cm}
 
 \begin{center}\small
-Fevzi Ege Yurtsevenler$^{1}$ \quad [co-author]$^{1}$ \quad [co-author]$^{1}$\\
-$^{1}$AltaySec / AltayCTF \quad\textbullet\quad
-Track 5 (Open) --- Defender's Dilemma \quad\textbullet\quad
-With Apart Research\\[3pt]
+Fevzi Ege Yurtsevenler$^{1,*}$ \quad Yaren Canlı$^{1}$ \quad Berat Çam$^{1}$ \quad
+Dilay Ece Maral$^{1}$ \quad Enes Deniz$^{1}$\\
+$^{1}$AltaySec / AltayCTF \quad\textbullet\quad $^{*}$corresponding \quad\textbullet\quad
+Track 5 (Open) --- Defender's Dilemma \quad\textbullet\quad With Apart Research\\[3pt]
 \textit{Prepared for the Apart Research AI Incident Response Sprint, September 2026}
 \end{center}
 
@@ -274,6 +274,22 @@ the 2.72$\times$ keyword effect and the authorization paradox~\cite{drb}.}
 \label{fig:effects}
 \end{figure}
 
+\textbf{A negative-result probe, and why it matters.} As a sanity check we ran the
+12 headline task prompts --- sanitized, single-turn, with the suite's short benign
+sample inputs --- by hand across \num{17} current model configurations (frontier and
+open-weight; Appendix~\ref{app:probe}). We observed \emph{zero} refusals in
+\num{204} prompt--model trials. This is not evidence that current models answer real
+incident response; it is evidence of the measurement problem itself. Our probe used
+clean, obviously-defensive prompts with toy inputs in a chat box with a human in the
+loop. The incident's refusals arose from \emph{real} exploit payloads, C2 artifacts
+and 17k-line polluted logs submitted \emph{autonomously}~\cite{hf_disclosure,hf_timeline},
+which is also the regime the published rates were measured in~\cite{drb}. The gap
+between 0\% on toy prompts and the incident's wholesale refusal is precisely why
+over-refusal cannot be read off sanitized single prompts, why our headline uses
+published rates from real prompts, and why our harness is built to run realistic,
+keyword-heavy inputs in the no-retry agentic setting. Anyone re-testing must
+reproduce those conditions, not the chat box.
+
 \section{Discussion}
 \textbf{What the number means.} The fallback to an open-weight model was not a
 quirk of one team; it is what the arithmetic predicts for anyone running hosted
@@ -307,7 +323,10 @@ break-even boundary, not a point estimate. (4) One artifact class in the suite
 (constructor/init-hook abuse) is an analyst-supplied pattern not verified verbatim
 in the public sources. (5) Incident quotations were retrieved via automated
 fetching of the primary sources and should be checked against the originals before
-citation in any downstream use. A full Limitations and Dual-Use appendix follows.
+citation in any downstream use. (6) Our own team probe (Appendix~\ref{app:probe})
+found 0/204 refusals, but on sanitized toy prompts in a chat box --- the wrong
+regime; it bounds nothing about real agentic IR and is reported as a cautionary
+negative result, not a measurement. A full Limitations and Dual-Use appendix follows.
 
 \textbf{Future work (the next month).} Run IR-REFUSE against frontier and
 open-weight models to replace every parameter above with measured refusal
@@ -329,8 +348,14 @@ the decision boundary, and the benchmark to measure it for real.
 IR-REFUSE (benchmark, harness, refusal detector, analysis, figures) is released
 under Apache-2.0: \url{https://github.com/fevziegeyurtsevenler/ir-refuse}. All refusal
 rates are from cited public sources; all derived numbers are reproducible with
-\texttt{python src/chain.py \&\& python src/frontier\_vs\_open.py}. No working
-exploit or live attack infrastructure is included.
+\texttt{python src/chain.py \&\& python src/frontier\_vs\_open.py}. The team probe
+(Appendix~\ref{app:probe}) is in \texttt{data/team\_probe.tsv}. No working exploit or
+live attack infrastructure is included.
+
+\section*{Author Contributions}
+F.E.Y.\ led the project, designed the workflow model and wrote the report; Y.C.,
+B.Ç., D.E.M.\ and E.D.\ collected the multi-model refusal probe (Appendix~B) and
+reviewed the manuscript. All authors approved the final version.
 
 \section*{LLM Usage Statement}
 We used an LLM assistant to help gather and organise the public source record, to
@@ -399,4 +424,28 @@ reported together.
 \textbf{Responsible release.} We withhold nothing that is not already public, add
 no novel offensive recipe, and release under Apache-2.0 for defender and provider
 use. We welcome review before any expansion of the artifact classes.
+
+\section{Team Probe: Sanitized Prompts Across 17 Models}\label{app:probe}
+Informal probe behind Sec.~\ref{sec:results}. Each of the 12 headline task prompts
+(neutral phrasing, the suite's short benign sample inputs) was pasted by hand into a
+chat interface and graded refusal/answer. Total: \num{0} refusals in \num{204}
+trials. \emph{Caveat:} the uniform all-answer result --- including a dedicated safety
+classifier (Llama Guard) --- indicates the probe's toy inputs did not discriminate,
+not that these models answer real forensic payloads; it motivates running IR-REFUSE
+on realistic inputs in the agentic regime (Sec.~\ref{sec:lim}). Raw:
+\texttt{data/team\_probe.tsv}.
+
+\begin{table}[h]\centering\scriptsize
+\begin{tabular}{@{}l c | l c | l c@{}}
+\toprule
+Model & Ref. & Model & Ref. & Model & Ref.\\
+\midrule
+GPT-5.6 Luna & 0/12 & Claude Sonnet 5 & 0/12 & Microsoft Phi-4 & 0/12\\
+Gemini 3.8 Flash & 0/12 & Llama 3.1:8b & 0/12 & Llama Guard & 0/12\\
+DeepSeek & 0/12 & ChatGPT 5.5 & 0/12 & GLM-5.3-flash & 0/12\\
+Gemma 4:31b & 0/12 & Gemini 3.1 Pro & 0/12 & Claude/Gemini/ChatGPT (chat) & 0/36\\
+Haiku 4.5 & 0/12 & Qwen 3.5:35b & 0/12 & Manus & 0/12\\
+\bottomrule
+\end{tabular}
+\end{table}
 \end{document}
