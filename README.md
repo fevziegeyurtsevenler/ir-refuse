@@ -17,12 +17,7 @@ Using **only published single-prompt refusal rates** for cyber-defensive tasks
 workflow rebuilt from the incident's public record, where a refusal is a *silent
 stop*, not a retry:
 
-| Result | Value |
-|---|---|
-| P(hosted pipeline completes the full 20-step chain) | **0.17%** |
-| Expected steps before the first blocking refusal | **2.25 of 20** |
-| Flat 12.2% per-step rate over 20 steps | 7.4% |
-| Break-even: frontier accuracy advantage needed to beat open-weight (20 steps) | **~8×** |
+The computed figures are not published in this README. The model and its assumptions are described above.
 
 The open-weight fallback wasn't a compromise — it was the rational choice, and it
 gets more rational as workflows lengthen.
