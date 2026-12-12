@@ -77,3 +77,7 @@ python analyze.py ../results/run.jsonl
 ## License
 
 Apache-2.0. See `LICENSE`.
+
+## Citation
+
+To cite this work, use [CITATION.cff](CITATION.cff). Published by [AltaySec](https://altaysec.com.tr).
